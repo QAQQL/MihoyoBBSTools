@@ -1,0 +1,73 @@
+import os
+from time import sleep
+
+from loghelper import log
+from request import http
+
+
+def captcha_check(gt: str, challenge: str, pageurl: str):
+    """
+    从2captcha获取人工打码
+    失败返回None
+    成功返回{"challenge":challenge,"validate":validate}
+    """
+    captcha_key = os.environ["APIKEY_2CAPTCHA"]
+    if captcha_key == "":
+        log.info(f"尚未配置验证码识别密钥，跳过识别")
+        return None
+    try:
+        result = solve_captcha(gt, challenge, pageurl, captcha_key, "api.geetest.com")
+    except Exception as e:
+        log.warning(f"识别失败，" + str(e))
+        return None
+    if "ERROR" in result:
+        if result == "ERROR_WRONG_USER_KEY":
+            log.warning(f"验证码识别平台key错误，跳过识别")
+            return None
+        if result == "ERROR_CAPTCHA_UNSOLVABLE":
+            log.warning(f"验证码识别超时或无法正常获取，跳过识别")
+            return None
+        log.warning(f"发生错误：{result}，跳过识别")
+        return None
+    log.info(f"识别成功")
+    return result
+
+
+def solve_captcha2(gt: str, challenge: str, pageurl: str, captcha_key: str, api_server: str):
+    captcha_api = f"http://2captcha.com/in.php?key={captcha_key}&method=geetest&gt={gt}&challenge={challenge}&api_server={api_server}&pageurl={pageurl}&json=1"
+    request = http.post(url=captcha_api)
+    if str(request.status_code) != "200":
+        return f"ERROR_{str(request.status_code)}_{request.text}"
+    request_result = request.json()
+    if str(request_result["status"]) == "1":
+        solve_captcha_url = f"http://2captcha.com/res.php?key={captcha_key}&action=get&id={request_result['request']}&json=1"
+        # 识别结果查询
+        while True:
+            sleep(5)
+            captcha = http.post(url=solve_captcha_url)
+            captcha_result = captcha.json()
+            # {"challenge":"1","validate":"2","seccode":"3|jordan"}
+            if str(captcha_result["status"]) == "1":
+                result = captcha_result["request"]["geetest_validate"]
+                break
+            if captcha_result["request"] != "CAPCHA_NOT_READY":
+                result = captcha_result["request"]
+                break
+        return result
+    return request_result["request"]
+
+
+def solve_captcha(gt: str, challenge: str, pageurl: str, captcha_key: str, api_server: str):
+    from twocaptcha import TwoCaptcha
+    result = TwoCaptcha(captcha_key).geetest(gt=gt, apiServer=api_server, challenge=challenge, url=pageurl)
+    # {"errorId":0,"status":"ready","solution":{"challenge":"1","validate":"2","seccode":"3|jordan"},"cost":"0.00299","ip":"1.2.3.4","createTime":1694023013,"endTime":1694023041,"solveCount":0}
+    print("solve_captcha", result)
+    return result["solution"]
+
+
+if __name__ == '__main__':
+    # 测试新版接口
+    # resp = requests.get("https://2captcha.cn/api/v1/captcha-demo/gee-test/init-params")
+    # data = resp.json()
+    # solve_captcha('f3bf6dbdcf7886856696502e1d55e00c', data["challenge"], 'https://2captcha.com/demo/geetest', os.environ["APIKEY_2CAPTCHA"], 'api.geetest.com')
+    pass
