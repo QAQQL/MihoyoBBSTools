@@ -1,3 +1,4 @@
+import json
 import os
 from time import sleep
 
@@ -60,9 +61,11 @@ def solve_captcha2(gt: str, challenge: str, pageurl: str, captcha_key: str, api_
 def solve_captcha(gt: str, challenge: str, pageurl: str, captcha_key: str, api_server: str):
     from twocaptcha import TwoCaptcha
     result = TwoCaptcha(captcha_key).geetest(gt=gt, apiServer=api_server, challenge=challenge, url=pageurl)
-    # {"errorId":0,"status":"ready","solution":{"challenge":"1","validate":"2","seccode":"3|jordan"},"cost":"0.00299","ip":"1.2.3.4","createTime":1694023013,"endTime":1694023041,"solveCount":0}
-    print("solve_captcha", result)
-    return result["solution"]
+    # {'captchaId': '1', 'code': '{"geetest_challenge":"2","geetest_validate":"3","geetest_seccode":"4|jordan"}'}
+    result = json.loads(result['code'])
+    res = {"challenge": result['geetest_challenge'], "validate": result['geetest_validate'], "seccode": result['geetest_seccode']}
+    # print("solve_captcha", result, res)
+    return res
 
 
 if __name__ == '__main__':
